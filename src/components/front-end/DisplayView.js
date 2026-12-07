@@ -1139,6 +1139,22 @@ function DisplayView() {
   const audioFadeIntervalRef = useRef(null);
   const audioFadeRef = useRef(null);
   const wasVideoWithSoundRef = useRef(false);
+  const audioReconnectTimeoutRef = useRef(null);
+  const startAudioRef = useRef(null);
+
+  // (Re)open the stream connection right now and start playing. A fresh src
+  // forces a new request (and a new redirect to a live edge server) instead of
+  // resuming a connection that may have been closed hours ago.
+  const startAudio = useCallback(() => {
+    const audio = audioRef.current;
+    const url = activeAudioUrlRef.current;
+    if (!audio || !url) return;
+    const sep = url.includes("?") ? "&" : "?";
+    audio.src = `${url}${sep}_t=${Date.now()}`;
+    audio.load();
+    audio.play().catch(() => {});
+  }, []);
+  startAudioRef.current = startAudio;
 
   const playAudio = useCallback((music) => {
     const newUrl = music?.enabled && music?.url ? music.url : null;
@@ -1157,9 +1173,11 @@ function DisplayView() {
 
     activeAudioUrlRef.current = newUrl;
 
+    clearTimeout(audioReconnectTimeoutRef.current);
     if (audioRef.current) {
       audioRef.current.pause();
-      audioRef.current.src = "";
+      audioRef.current.removeAttribute("src");
+      audioRef.current.load();
       audioRef.current = null;
     }
 
@@ -1168,14 +1186,29 @@ function DisplayView() {
       return;
     }
 
-    const audio = new Audio(newUrl);
-    audio.loop = true;
+    // Don't open the connection yet: a live stream that is buffered at load
+    // time (e.g. the 06:00 refresh) goes stale while waiting for a click, and
+    // then only plays the few buffered seconds. We connect in startAudio().
+    const audio = new Audio();
+    audio.preload = "none";
     audioBaseVolumeRef.current = music.volume ?? 0.7;
     audio.volume = wasVideoWithSoundRef.current ? 0 : audioBaseVolumeRef.current;
     audioRef.current = audio;
 
+    // Reconnect when a live stream drops (edge server closes the connection,
+    // network hiccup). Plain MP3 files simply restart, which acts as a loop.
+    const reconnect = (delayMs) => () => {
+      if (audioRef.current !== audio || !audioUnlockedRef.current) return;
+      clearTimeout(audioReconnectTimeoutRef.current);
+      audioReconnectTimeoutRef.current = setTimeout(() => {
+        if (audioRef.current === audio) startAudioRef.current?.();
+      }, delayMs);
+    };
+    audio.addEventListener("error", reconnect(3000));
+    audio.addEventListener("ended", reconnect(0));
+
     if (audioUnlockedRef.current) {
-      audio.play().catch(() => {});
+      startAudioRef.current?.();
     } else {
       pendingMusicRef.current = music;
       setShowAudioPrompt(true);
@@ -1224,12 +1257,12 @@ function DisplayView() {
         const m = pendingMusicRef.current;
         pendingMusicRef.current = null;
         if (audioRef.current) {
-          audioRef.current.play().catch(() => {});
+          startAudio();
         } else {
           playAudio(m);
         }
       } else if (audioRef.current) {
-        audioRef.current.play().catch(() => {});
+        startAudio();
       }
     };
 
@@ -1242,7 +1275,7 @@ function DisplayView() {
       document.removeEventListener("touchstart", unlock);
       document.removeEventListener("keydown", unlock);
     };
-  }, [playAudio]);
+  }, [playAudio, startAudio]);
 
   // React to global background music settings changes
   useEffect(() => {
@@ -1251,6 +1284,7 @@ function DisplayView() {
 
   useEffect(() => {
     return () => {
+      clearTimeout(audioReconnectTimeoutRef.current);
       if (audioRef.current) {
         audioRef.current.pause();
         audioRef.current = null;
