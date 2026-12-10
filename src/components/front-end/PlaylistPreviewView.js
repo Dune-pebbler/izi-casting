@@ -13,6 +13,7 @@ import SlideDisplay from "./SlideDisplay";
 import ProgressBar from "./ProgressBar";
 import StatusBar from "./StatusBar/StatusBar";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { isSuperAdminEmail } from "../../utils/adminAccess";
 
 function PlaylistPreviewView() {
   const { tenantId } = useParams();
@@ -65,7 +66,7 @@ function PlaylistPreviewView() {
 
       const email = firebaseUser.email || "";
 
-      if (email.endsWith("@dunepebbler.nl")) {
+      if (await isSuperAdminEmail(email)) {
         setAuthState({ loading: false, user: firebaseUser, authorized: true });
         return;
       }

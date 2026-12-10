@@ -27,6 +27,7 @@ import { useTenantModules } from "../../../hooks/useTenantModules";
 // import ImageLibraryModal from "./modal/ImageLibraryModal";
 import ImageLibraryModal from "../modal/ImageLibraryModal";
 import { toast } from "sonner";
+import { isSuperAdminEmail } from "../../../utils/adminAccess";
 
 // Normalise a raw authorizedUsers entry to { email, role }
 function normaliseUser(u) {
@@ -206,10 +207,14 @@ function Sidebar({
       return;
     }
     const email = auth.currentUser?.email || "";
-    if (email.endsWith("@dunepebbler.nl")) {
-      setIsAdmin(true);
-    }
-    getDoc(doc(db, "tenants", tenantId)).then((snap) => {
+    Promise.all([
+      isSuperAdminEmail(email),
+      getDoc(doc(db, "tenants", tenantId)),
+    ]).then(([isSuper, snap]) => {
+      if (isSuper) {
+        setIsAdmin(true);
+        return;
+      }
       if (!snap.exists()) return;
       const users = (snap.data().authorizedUsers || []).map(normaliseUser);
       const me = users.find((u) => u.email === email);

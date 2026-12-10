@@ -56,10 +56,10 @@ function App() {
   return (
     <Provider store={store}>
       <ConfirmProvider>
-      <TenantProvider>
-        <Router
-          future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
-        >
+      <Router
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+      >
+        <TenantProvider>
           <div className="App">
             <Routes>
               <Route path="/login" element={<LoginView />} />
@@ -85,8 +85,8 @@ function App() {
               duration={4000}
             />
           </div>
-        </Router>
-      </TenantProvider>
+        </TenantProvider>
+      </Router>
       </ConfirmProvider>
     </Provider>
   );

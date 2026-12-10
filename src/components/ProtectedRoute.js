@@ -4,6 +4,7 @@ import { auth, db } from '../firebase';
 import { onAuthStateChanged } from 'firebase/auth';
 import { getDoc, doc } from 'firebase/firestore';
 import { useTenant } from '../context/TenantContext';
+import { isSuperAdminEmail } from '../utils/adminAccess';
 
 function ProtectedRoute({ children }) {
   const { tenantId, isSuperAdmin, isMyAdmin } = useTenant();
@@ -13,6 +14,11 @@ function ProtectedRoute({ children }) {
   const [tenantExists, setTenantExists] = useState(true);
 
   useEffect(() => {
+    // Re-check from scratch when the tenant mode changes (client-side navigation)
+    setLoading(true);
+    setAuthorized(false);
+    setTenantExists(true);
+
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
       setUser(firebaseUser);
 
@@ -33,8 +39,8 @@ function ProtectedRoute({ children }) {
             return;
           }
 
-          // Dunepebbler staff get access to any existing tenant
-          if (email.endsWith('@dunepebbler.nl')) {
+          // Super admins get access to any existing tenant
+          if (await isSuperAdminEmail(email)) {
             setAuthorized(true);
             setLoading(false);
             return;
@@ -54,13 +60,6 @@ function ProtectedRoute({ children }) {
         return;
       }
 
-      // Dunepebbler staff always have full access outside tenant mode
-      if (email.endsWith('@dunepebbler.nl')) {
-        setAuthorized(true);
-        setLoading(false);
-        return;
-      }
-
       // /my-izi: any logged-in user can access — tenant filtering happens inside MyAdminView
       if (isMyAdmin) {
         setAuthorized(true);
@@ -68,16 +67,9 @@ function ProtectedRoute({ children }) {
         return;
       }
 
-      // Super admin mode (www.izi-casting.com): @dunepebbler.nl or config/superadmin authorizedUsers
+      // Super admin mode (/admin): only users in config/superadmin authorizedUsers
       if (isSuperAdmin) {
-        try {
-          const superDoc = await getDoc(doc(db, 'config', 'superadmin'));
-          const allowed = superDoc.data()?.authorizedUsers || [];
-          setAuthorized(allowed.includes(email));
-        } catch (error) {
-          console.error('Error checking super admin authorization:', error);
-          setAuthorized(false);
-        }
+        setAuthorized(await isSuperAdminEmail(email));
         setLoading(false);
         return;
       }

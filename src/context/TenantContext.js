@@ -1,10 +1,14 @@
 import React, { createContext, useContext, useMemo } from 'react';
+import { useLocation } from 'react-router-dom';
 
 const TenantContext = createContext(null);
 
 export function TenantProvider({ children }) {
+  // Follow the router's location so client-side navigation (e.g. /login → /my-izi)
+  // updates the tenant mode without needing a full page reload.
+  const { pathname } = useLocation();
+
   const value = useMemo(() => {
-    const pathname = window.location.pathname;
 
     // Super admin: /admin
     if (pathname === '/admin') {
@@ -24,7 +28,7 @@ export function TenantProvider({ children }) {
 
     // Root / or anything else (display view)
     return { tenantId: null, isSuperAdmin: false };
-  }, []);
+  }, [pathname]);
 
   return (
     <TenantContext.Provider value={value}>

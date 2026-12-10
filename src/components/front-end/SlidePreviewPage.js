@@ -7,6 +7,7 @@ import { tenantDoc } from "../../utils/tenantPaths";
 import SlideDisplay from "./SlideDisplay";
 import ProgressBar from "./ProgressBar";
 import StatusBar from "./StatusBar/StatusBar";
+import { isSuperAdminEmail } from "../../utils/adminAccess";
 
 function SlidePreviewPage() {
   const { tenantId, slideId } = useParams();
@@ -45,7 +46,7 @@ function SlidePreviewPage() {
 
       const email = firebaseUser.email || "";
 
-      if (email.endsWith("@dunepebbler.nl")) {
+      if (await isSuperAdminEmail(email)) {
         setAuthState({ loading: false, user: firebaseUser, authorized: true });
         return;
       }
